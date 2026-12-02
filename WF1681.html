@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WF1681 – Timecard</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--text:#14181f;--muted:#667085;--border:#e3e6eb;--accent:#2f5bea;--head:#eef1f6;
+--work:#e8f5ec;--sun:#eef0f4;--hol:#fff3d6;--leave:#e6efff;--abs:#fde7e7}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--surface:#171b23;--text:#e8ebf0;--muted:#8d96a5;--border:#262c37;--accent:#6b8cff;--head:#1d222c;
+--work:#14261b;--sun:#1b1f28;--hol:#2c2512;--leave:#17233f;--abs:#321818}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100vh;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap}
+h1{font-size:16px;font-weight:650;margin-right:auto}
+button,.btn,input[type=search]{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--accent)}
+input[type=search]{cursor:text;width:170px}
+.tabs{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;background:var(--surface);border-bottom:1px solid var(--border)}
+.tab{white-space:nowrap}
+.tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.stats{display:flex;gap:8px;padding:10px 14px;flex-wrap:wrap}
+.chip{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px 12px}
+.chip b{display:block;font-size:17px}
+.chip span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+main{flex:1;overflow:auto;margin:0 14px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{padding:8px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+th{position:sticky;top:0;background:var(--head);font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.working td:nth-child(2){color:#1e8a4c}
+tr.working{background:var(--work)}tr.sunday{background:var(--sun)}tr.holiday{background:var(--hol)}tr.leave{background:var(--leave)}tr.absent{background:var(--abs)}
+.empty{padding:60px;text-align:center;color:var(--muted)}
+#drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(47,91,234,.85);color:#fff;font-size:22px;z-index:9}
+body.drag #drop{display:flex}
+.tabs,label.btn{display:none}</style>
+</head>
+<body>
+<header>
+  <h1>WF1681 · Timecard</h1>
+  <input type="search" id="q" placeholder="Search…">
+  <label class="btn">Open CSV<input type="file" id="file" accept=".csv" multiple hidden></label>
+  <button id="fs">⛶ Full screen</button>
+</header>
+<div class="tabs" id="tabs"></div>
+<div class="stats" id="stats"></div>
+<main><div id="view"></div></main>
+<div id="drop">Drop CSV files here</div>
+<script>
+const DEFAULTS = {"timecard_WF1681_2026-11__1_.csv": "Date,Day Type,Holiday Name,Shift,Check In,Check Out,Work Hrs,OT Hrs,Total Hrs,Pay,Remark\n2026-11-01,sunday,,night,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-02,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-03,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-04,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-05,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-06,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-07,absent,,night,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-08,sunday,,day,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-09,holiday,Diwali,day,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-10,holiday,Diwali,day,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-11,leave,,day,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-12,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-13,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-14,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-15,sunday,,night,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-16,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-17,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-18,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-19,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-20,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-21,working,,night,19:00:00,06:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-22,sunday,,day,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-24,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-24,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-25,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-26,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-27,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-28,working,,day,08:00:00,19:00:00,9.50,1.50,11.00,0.00,\"\"\n2026-11-29,sunday,,day,,,0.00,0.00,0.00,0.00,\"\"\n2026-11-30,working,,day,08:00:00,12:30:00,4.50,0.00,4.50,0.00,\"\""};
+const files = {};
+let current = null;
+
+function parseCSV(t){
+  const rows=[];let r=[],c="",q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch=='"')q=true;
+    else if(ch==','){r.push(c);c=""}
+    else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);c="";if(r.length>1||r[0]!=="")rows.push(r);r=[]}
+    else c+=ch}
+  if(c!==""||r.length){r.push(c);rows.push(r)}
+  return rows;
+}
+function load(name,text){
+  const rows=parseCSV(text);if(!rows.length)return;
+  const head=rows[0];
+  const payIdx=head.findIndex(h=>h.trim().toLowerCase()==="pay");
+  const keep=head.map((_,i)=>i).filter(i=>i!==payIdx);
+  files[name]={head:keep.map(i=>head[i]),rows:rows.slice(1).map(r=>keep.map(i=>r[i]??""))};
+  current=name;
+}
+function label(n){const m=n.match(/timecard_([A-Za-z0-9]+)/);return m?m[1]:n.replace(/\.csv$/i,"")}
+const num=v=>parseFloat(v)||0;
+function render(){
+  const names=Object.keys(files);
+  tabs.innerHTML=names.map(n=>`<button class="tab ${n===current?'on':''}" data-n="${n}">${label(n)}</button>`).join("");
+  if(!current){view.innerHTML='<div class="empty">Open a CSV file to begin</div>';stats.innerHTML="";return}
+  const f=files[current],H=f.head,idx=k=>H.findIndex(h=>h.toLowerCase()===k);
+  const iType=idx("day type"),iW=idx("work hrs"),iO=idx("ot hrs"),iT=idx("total hrs");
+  const term=q.value.trim().toLowerCase();
+  const rows=f.rows.filter(r=>!term||r.join(" ").toLowerCase().includes(term));
+  const cnt=t=>f.rows.filter(r=>r[iType]===t).length;
+  const sum=i=>f.rows.reduce((a,r)=>a+num(r[i]),0).toFixed(1);
+  stats.innerHTML=[["Worked",cnt("working")],["Total hrs",sum(iT)],["OT hrs",sum(iO)],["Absent",cnt("absent")],["Leave",cnt("leave")],["Holiday",cnt("holiday")],["Sunday",cnt("sunday")]]
+    .map(([l,v])=>`<div class="chip"><b>${v}</b><span>${l}</span></div>`).join("");
+  const numCols=new Set([iW,iO,iT]);
+  const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  view.innerHTML=`<table><thead><tr>${H.map((h,i)=>`<th class="${numCols.has(i)?'n':''}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r=>`<tr class="${r[iType]}">${r.map((c,i)=>`<td class="${numCols.has(i)?'n':''}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+    +(rows.length?"":'<div class="empty">No matching rows</div>');
+}
+tabs.onclick=e=>{const n=e.target.dataset.n;if(n){current=n;render()}};
+q.oninput=render;
+async function addFiles(list){for(const f of list){load(f.name,await f.text())}render()}
+file.onchange=e=>addFiles(e.target.files);
+fs.onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})};
+document.onfullscreenchange=()=>fs.textContent=document.fullscreenElement?"✕ Exit full screen":"⛶ Full screen";
+addEventListener("dragover",e=>{e.preventDefault();document.body.classList.add("drag")});
+addEventListener("dragleave",e=>{if(!e.relatedTarget)document.body.classList.remove("drag")});
+addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("drag");addFiles(e.dataTransfer.files)});
+Object.entries(DEFAULTS).forEach(([n,t])=>load(n,t));
+current=Object.keys(files)[0]||null;
+render();
+</script>
+</body>
+</html>
